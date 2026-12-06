@@ -1,0 +1,10 @@
+torch==2.14.0
+sentence-transformers==6.1.0
+transformers==5.17.0
+scikit-learn==1.9.1
+scipy==1.18.1
+numpy==2.5.3
+pandas==3.0.6
+ranx==0.3.21
+openai==3.22.1
+tqdm==4.70.1

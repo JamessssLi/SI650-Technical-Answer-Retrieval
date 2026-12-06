@@ -1,0 +1,1107 @@
+{
+  "protocol": "v4",
+  "common": {
+    "seed": 650,
+    "output_depth": 100,
+    "candidate_corpus": "Full temporal archive; no sampled negatives",
+    "availability": "max(answer time, parent time) < query time; own question and answers excluded",
+    "representations": {
+      "A": "answer",
+      "B": "parent title + answer",
+      "C": "parent title + answer + parent body"
+    },
+    "query": "Cleaned original title and body; remove duplicate banners; retain user code",
+    "lexical": {
+      "k1": 0.9,
+      "b": 0.4,
+      "expansion_weight": 0.5,
+      "prf_documents": 10,
+      "prf_terms": 20,
+      "tfidf": "L2 cosine, sublinear TF; sklearn English stop words; fixed TOKEN_PATTERN"
+    },
+    "dense": {
+      "max_seq_length": 256,
+      "batch_size": 64,
+      "normalized": true,
+      "dtype": "float32",
+      "keywords": "original query + space + keyword output",
+      "hyde": "normalize(original unit vector + hypothetical-answer unit vector); no prefix on hypothetical answer",
+      "rocchio": "normalize(original unit vector + mean(top10 document unit vectors))"
+    },
+    "s8": "Top100 temporally available nonself questions; expand by question rank, answers by creation time, truncate to 100",
+    "fusion": {
+      "source_depth": 100,
+      "output_depth": 100,
+      "normalization": "Per-query min-max over each stored top-100; constant lists map to one; absent documents map to zero",
+      "tie_order": "Best source rank, left rank, right rank, document ID; endpoints preserve original order and scores",
+      "source_score_precision": "Use existing six-decimal TREC scores; preserve stored order on input ties",
+      "rrf_c": 60
+    },
+    "rerank": {
+      "max_length": 512,
+      "batch_size": 16,
+      "truncation": "longest_first",
+      "query_character_limit": null,
+      "ranking": "Sort prefix by descending logit, then original first-stage rank; append unchanged tail; export descending synthetic rank scores and retain raw logits separately"
+    },
+    "ties": "Preserve existing numpy argpartition/argsort order in pinned environment; fusion and reranking use their explicit rank rules",
+    "trec": "Six-decimal source scores before fusion; preserve stored order for metric evaluation",
+    "source_priority": "For duplicated original systems, stage4B v2 replaces stage3 consistently regardless of score; retain and report every cross-stage rank/metric difference",
+    "domain_transfer": "Exactly the same models and prompt text on Android, including Unix/Linux wording; no domain adaptation",
+    "software": {
+      "numpy": "2.5.3",
+      "scipy": "1.18.1",
+      "torch": "2.14.0+cu126",
+      "sentence-transformers": "6.1.0",
+      "transformers": "5.17.0",
+      "ranx": "0.3.21",
+      "python": "3.12.1"
+    }
+  },
+  "bindings": {
+    "selected_answer_DR-C": "S5b_hyde+MiniLM_DR-C__hyde-v2",
+    "selected_question_mediated_S8": "S5a_kw+S8_q2q_bge-small__kw-v3",
+    "selected_answer_S8_fusion": "H3_answer_S8__w07",
+    "selected_first_stage": "S4_hyde_bge-small__w03",
+    "S5b_hyde+bm25_DR-A": "S5b_hyde+bm25_DR-A__hyde-v2",
+    "S5b_hyde+bm25_DR-C": "S5b_hyde+bm25_DR-C__hyde-v2",
+    "S5a_kw+bm25_DR-A": "S5a_kw+bm25_DR-A__kw-v3",
+    "S5a_kw+bm25_DR-C": "S5a_kw+bm25_DR-C__kw-v3",
+    "S5b_hyde+MiniLM_DR-C": "S5b_hyde+MiniLM_DR-C__hyde-v2",
+    "S5b_hyde+bge-small_DR-C": "S5b_hyde+bge-small_DR-C__hyde-v2",
+    "S5b_hyde+msmarco-MiniLM_DR-C": "S5b_hyde+msmarco-MiniLM_DR-C__hyde-v2",
+    "S5b_hyde+bge-base_DR-C": "S5b_hyde+bge-base_DR-C__hyde-v2",
+    "S5a_kw+MiniLM_DR-C": "S5a_kw+MiniLM_DR-C__kw-v3",
+    "S5a_kw+bge-small_DR-C": "S5a_kw+bge-small_DR-C__kw-v3",
+    "S5a_kw+msmarco-MiniLM_DR-C": "S5a_kw+msmarco-MiniLM_DR-C__kw-v3",
+    "S5a_kw+bge-base_DR-C": "S5a_kw+bge-base_DR-C__kw-v3",
+    "S5a_kw+S8_q2q_bge-small": "S5a_kw+S8_q2q_bge-small__kw-v3"
+  },
+  "statistical_plan": {
+    "version": "stage2-v1",
+    "status": "pre-test family specification; final system bindings require the later configuration freeze",
+    "created_at": "2026-10-02",
+    "metric": "nDCG@10",
+    "alpha": 0.05,
+    "alternative": "two-sided",
+    "effect": "candidate minus baseline",
+    "decision": "adjusted p < 0.05 AND delta > 0 AND pointwise bootstrap CI lower bound > 0",
+    "bootstrap": {
+      "resamples": 10000,
+      "seed": 650,
+      "unit": "query pair",
+      "interval": "percentile 95%"
+    },
+    "holm_scope": "each family separately within each dataset and cohort; no global FWER claim across families or domains",
+    "missing_policy": "use p=1 for unmeasured members when producing development diagnostics; incomplete families cannot confirm a hypothesis",
+    "selection_policy": "bind final models/prompts/weights on Unix dev only; materialize exact test comparisons and freeze before any new-system test execution",
+    "families": {
+      "H1": {
+        "description": "Within-retriever representation improvements",
+        "retrievers": [
+          "S1_bm25",
+          "S2_tfidf",
+          "S3_MiniLM",
+          "S3_bge-small",
+          "S3_msmarco-MiniLM",
+          "S3_bge-base"
+        ],
+        "contrasts": [
+          [
+            "A",
+            "B"
+          ],
+          [
+            "B",
+            "C"
+          ]
+        ],
+        "interpretation": "Positive C-B significance is sufficient evidence of improvement. A nonsignificant C-B result does not prove C>=B or noninferiority; no noninferiority margin is registered."
+      },
+      "H2": {
+        "description": "Each rewrite versus its own baseline and practical feedback control",
+        "bm25_representations": [
+          "A",
+          "C"
+        ],
+        "dense_encoders": [
+          "MiniLM",
+          "bge-small",
+          "msmarco-MiniLM",
+          "bge-base"
+        ],
+        "variants": [
+          "S5a_kw",
+          "S5b_hyde"
+        ],
+        "dense_representation": "C",
+        "include_s8_keyword_baseline": true,
+        "interpretation": "Each rewrite must beat both references. The S8 keyword contrast is a registered boundary case. Difficulty and baseline-strength interactions are exploratory and cannot be inferred by comparing significance labels."
+      },
+      "H3": {
+        "description": "Dev-selected DR-C/S8 fusion versus each constituent",
+        "baseline_roles": [
+          "selected_answer_DR-C",
+          "selected_question_mediated_S8"
+        ],
+        "candidate_role": "selected_answer_S8_fusion",
+        "interpretation": "Both constituent comparisons must pass; complementary retrieval is not established by beating only one. S4 hybrid diagnostics are separate."
+      },
+      "H4": {
+        "description": "Query form, reranking depth, and reranker contrasts on the same first-stage run",
+        "rerankers": [
+          "ms-marco-MiniLM-L6-v2",
+          "bge-reranker-base"
+        ],
+        "query_forms": [
+          "full",
+          "title",
+          "summary"
+        ],
+        "depths": [
+          20,
+          50
+        ],
+        "contrasts": [
+          "each_cell_vs_first_stage",
+          "each_short_form_vs_full_same_model_depth",
+          "bge_vs_ms_marco_same_form_depth"
+        ],
+        "interpretation": "Shortened-query benefit requires both improvement over first stage and direct improvement over full query. A nonsignificant full-query effect cannot establish 'only when'; a model contrast does not prove domain proximity as the cause."
+      },
+      "D1": {
+        "description": "Exploratory historical hybrid and reranker diagnostics, not an H1-H4 test",
+        "comparisons": [
+          [
+            "S3_bge-small_DR-B",
+            "S4_rrf(bm25+bge-small)_DR-B"
+          ],
+          [
+            "S3_bge-small_DR-C",
+            "S4_rrf(bm25+bge-small)_DR-C"
+          ],
+          [
+            "S3_MiniLM_DR-C",
+            "S6_ce_rerank(S3_MiniLM_DR-C)"
+          ]
+        ]
+      }
+    },
+    "robustness": {
+      "population": "Unix dev only in stage 2",
+      "rule": "raw duplicate-target title length > 20, case-insensitive exact substring of cleaned query title+body",
+      "cohorts": [
+        "full_dev",
+        "without_self_quotes"
+      ],
+      "preserve": [
+        "original qrels",
+        "candidate corpus",
+        "ranking",
+        "original dev/test split"
+      ],
+      "label_use": "duplicate links only define evaluation subsets; never feed them to retrievers"
+    },
+    "limitations": [
+      "Query-level tests and bootstrap assume query independence; duplicate-connected queries may be dependent. Holm does not fix invalid marginal p-values. Component-level sensitivity remains a future analysis requirement.",
+      "Bootstrap confidence intervals are pointwise and are not simultaneous confidence bands.",
+      "Dev data already informed these hypotheses; stage 2 does not retrospectively preregister dev findings or confirm test hypotheses.",
+      "Full-dev and filtered-dev populations differ; metric differences between them are descriptive, not a paired causal removal effect."
+    ]
+  },
+  "systems": {
+    "S1_bm25_DR-A": {
+      "kind": "retrieval",
+      "source_system": "S1_bm25_DR-A",
+      "representation": "A",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S1_bm25_DR-B": {
+      "kind": "retrieval",
+      "source_system": "S1_bm25_DR-B",
+      "representation": "B",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S1_bm25_DR-C": {
+      "kind": "retrieval",
+      "source_system": "S1_bm25_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S2_tfidf_DR-A": {
+      "kind": "retrieval",
+      "source_system": "S2_tfidf_DR-A",
+      "representation": "A",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S2_tfidf_DR-B": {
+      "kind": "retrieval",
+      "source_system": "S2_tfidf_DR-B",
+      "representation": "B",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S2_tfidf_DR-C": {
+      "kind": "retrieval",
+      "source_system": "S2_tfidf_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_MiniLM_DR-A": {
+      "kind": "retrieval",
+      "source_system": "S3_MiniLM_DR-A",
+      "representation": "A",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+        "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_MiniLM_DR-B": {
+      "kind": "retrieval",
+      "source_system": "S3_MiniLM_DR-B",
+      "representation": "B",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+        "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_MiniLM_DR-C": {
+      "kind": "retrieval",
+      "source_system": "S3_MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+        "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_bge-small_DR-A": {
+      "kind": "retrieval",
+      "source_system": "S3_bge-small_DR-A",
+      "representation": "A",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_bge-small_DR-B": {
+      "kind": "retrieval",
+      "source_system": "S3_bge-small_DR-B",
+      "representation": "B",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_bge-small_DR-C": {
+      "kind": "retrieval",
+      "source_system": "S3_bge-small_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_msmarco-MiniLM_DR-A": {
+      "kind": "retrieval",
+      "source_system": "S3_msmarco-MiniLM_DR-A",
+      "representation": "A",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+        "revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_msmarco-MiniLM_DR-B": {
+      "kind": "retrieval",
+      "source_system": "S3_msmarco-MiniLM_DR-B",
+      "representation": "B",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+        "revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_msmarco-MiniLM_DR-C": {
+      "kind": "retrieval",
+      "source_system": "S3_msmarco-MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+        "revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_bge-base_DR-A": {
+      "kind": "retrieval",
+      "source_system": "S3_bge-base_DR-A",
+      "representation": "A",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-base-en-v1.5",
+        "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_bge-base_DR-B": {
+      "kind": "retrieval",
+      "source_system": "S3_bge-base_DR-B",
+      "representation": "B",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-base-en-v1.5",
+        "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S3_bge-base_DR-C": {
+      "kind": "retrieval",
+      "source_system": "S3_bge-base_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-base-en-v1.5",
+        "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "CTRL_prf+bm25_DR-A": {
+      "kind": "retrieval",
+      "source_system": "CTRL_prf+bm25_DR-A",
+      "representation": "A",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5b_hyde+bm25_DR-A__hyde-v2": {
+      "kind": "retrieval",
+      "source_system": "S5b_hyde+bm25_DR-A",
+      "representation": "A",
+      "prompt_version": "hyde-v2",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "CTRL_prf+bm25_DR-C": {
+      "kind": "retrieval",
+      "source_system": "CTRL_prf+bm25_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5b_hyde+bm25_DR-C__hyde-v2": {
+      "kind": "retrieval",
+      "source_system": "S5b_hyde+bm25_DR-C",
+      "representation": "C",
+      "prompt_version": "hyde-v2",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5a_kw+bm25_DR-A__kw-v3": {
+      "kind": "retrieval",
+      "source_system": "S5a_kw+bm25_DR-A",
+      "representation": "A",
+      "prompt_version": "kw-v3",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5a_kw+bm25_DR-C__kw-v3": {
+      "kind": "retrieval",
+      "source_system": "S5a_kw+bm25_DR-C",
+      "representation": "C",
+      "prompt_version": "kw-v3",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "CTRL_rocchio+MiniLM_DR-C": {
+      "kind": "retrieval",
+      "source_system": "CTRL_rocchio+MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+        "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5b_hyde+MiniLM_DR-C__hyde-v2": {
+      "kind": "retrieval",
+      "source_system": "S5b_hyde+MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": "hyde-v2",
+      "model": {
+        "model_id": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+        "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "CTRL_rocchio+bge-small_DR-C": {
+      "kind": "retrieval",
+      "source_system": "CTRL_rocchio+bge-small_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5b_hyde+bge-small_DR-C__hyde-v2": {
+      "kind": "retrieval",
+      "source_system": "S5b_hyde+bge-small_DR-C",
+      "representation": "C",
+      "prompt_version": "hyde-v2",
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "CTRL_rocchio+msmarco-MiniLM_DR-C": {
+      "kind": "retrieval",
+      "source_system": "CTRL_rocchio+msmarco-MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+        "revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5b_hyde+msmarco-MiniLM_DR-C__hyde-v2": {
+      "kind": "retrieval",
+      "source_system": "S5b_hyde+msmarco-MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": "hyde-v2",
+      "model": {
+        "model_id": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+        "revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "CTRL_rocchio+bge-base_DR-C": {
+      "kind": "retrieval",
+      "source_system": "CTRL_rocchio+bge-base_DR-C",
+      "representation": "C",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-base-en-v1.5",
+        "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5b_hyde+bge-base_DR-C__hyde-v2": {
+      "kind": "retrieval",
+      "source_system": "S5b_hyde+bge-base_DR-C",
+      "representation": "C",
+      "prompt_version": "hyde-v2",
+      "model": {
+        "model_id": "BAAI/bge-base-en-v1.5",
+        "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S8_q2q_bge-small": {
+      "kind": "retrieval",
+      "source_system": "S8_q2q_bge-small",
+      "representation": "questions",
+      "prompt_version": null,
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5a_kw+MiniLM_DR-C__kw-v3": {
+      "kind": "retrieval",
+      "source_system": "S5a_kw+MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": "kw-v3",
+      "model": {
+        "model_id": "sentence-transformers/multi-qa-MiniLM-L6-cos-v1",
+        "revision": "b207367332321f8e44f96e224ef15bc607f4dbf0"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5a_kw+bge-small_DR-C__kw-v3": {
+      "kind": "retrieval",
+      "source_system": "S5a_kw+bge-small_DR-C",
+      "representation": "C",
+      "prompt_version": "kw-v3",
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5a_kw+msmarco-MiniLM_DR-C__kw-v3": {
+      "kind": "retrieval",
+      "source_system": "S5a_kw+msmarco-MiniLM_DR-C",
+      "representation": "C",
+      "prompt_version": "kw-v3",
+      "model": {
+        "model_id": "sentence-transformers/msmarco-MiniLM-L6-cos-v5",
+        "revision": "14ca9be4bbcf1402eac0f43a2e2ccb6e0f994ba3"
+      },
+      "query_prefix": "",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5a_kw+bge-base_DR-C__kw-v3": {
+      "kind": "retrieval",
+      "source_system": "S5a_kw+bge-base_DR-C",
+      "representation": "C",
+      "prompt_version": "kw-v3",
+      "model": {
+        "model_id": "BAAI/bge-base-en-v1.5",
+        "revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S5a_kw+S8_q2q_bge-small__kw-v3": {
+      "kind": "retrieval",
+      "source_system": "S5a_kw+S8_q2q_bge-small",
+      "representation": "questions",
+      "prompt_version": "kw-v3",
+      "model": {
+        "model_id": "BAAI/bge-small-en-v1.5",
+        "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+      },
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_MiniLM__w03": {
+      "kind": "weighted",
+      "pair": "S4_original_MiniLM",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_MiniLM_DR-C",
+      "alpha_left": 0.3,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_MiniLM_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_MiniLM__rrf": {
+      "kind": "rrf",
+      "pair": "S4_original_MiniLM",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_MiniLM_DR-C",
+      "c": 60,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_MiniLM_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_bge-small__w03": {
+      "kind": "weighted",
+      "pair": "S4_original_bge-small",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_bge-small_DR-C",
+      "alpha_left": 0.3,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_bge-small_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_bge-small__rrf": {
+      "kind": "rrf",
+      "pair": "S4_original_bge-small",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_bge-small_DR-C",
+      "c": 60,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_bge-small_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_msmarco-MiniLM__w05": {
+      "kind": "weighted",
+      "pair": "S4_original_msmarco-MiniLM",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_msmarco-MiniLM_DR-C",
+      "alpha_left": 0.5,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_msmarco-MiniLM_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_msmarco-MiniLM__rrf": {
+      "kind": "rrf",
+      "pair": "S4_original_msmarco-MiniLM",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_msmarco-MiniLM_DR-C",
+      "c": 60,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_msmarco-MiniLM_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_bge-base__w02": {
+      "kind": "weighted",
+      "pair": "S4_original_bge-base",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_bge-base_DR-C",
+      "alpha_left": 0.2,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_bge-base_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_original_bge-base__rrf": {
+      "kind": "rrf",
+      "pair": "S4_original_bge-base",
+      "left": "S1_bm25_DR-C",
+      "right": "S3_bge-base_DR-C",
+      "c": 60,
+      "dependencies": [
+        "S1_bm25_DR-C",
+        "S3_bge-base_DR-C"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_MiniLM__w04": {
+      "kind": "weighted",
+      "pair": "S4_keywords_MiniLM",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+MiniLM_DR-C__kw-v3",
+      "alpha_left": 0.4,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+MiniLM_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_MiniLM__rrf": {
+      "kind": "rrf",
+      "pair": "S4_keywords_MiniLM",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+MiniLM_DR-C__kw-v3",
+      "c": 60,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+MiniLM_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_bge-small__w03": {
+      "kind": "weighted",
+      "pair": "S4_keywords_bge-small",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+bge-small_DR-C__kw-v3",
+      "alpha_left": 0.3,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+bge-small_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_bge-small__rrf": {
+      "kind": "rrf",
+      "pair": "S4_keywords_bge-small",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+bge-small_DR-C__kw-v3",
+      "c": 60,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+bge-small_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_msmarco-MiniLM__w05": {
+      "kind": "weighted",
+      "pair": "S4_keywords_msmarco-MiniLM",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+msmarco-MiniLM_DR-C__kw-v3",
+      "alpha_left": 0.5,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+msmarco-MiniLM_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_msmarco-MiniLM__rrf": {
+      "kind": "rrf",
+      "pair": "S4_keywords_msmarco-MiniLM",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+msmarco-MiniLM_DR-C__kw-v3",
+      "c": 60,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+msmarco-MiniLM_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_bge-base__w03": {
+      "kind": "weighted",
+      "pair": "S4_keywords_bge-base",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+bge-base_DR-C__kw-v3",
+      "alpha_left": 0.3,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+bge-base_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_keywords_bge-base__rrf": {
+      "kind": "rrf",
+      "pair": "S4_keywords_bge-base",
+      "left": "S5a_kw+bm25_DR-C__kw-v3",
+      "right": "S5a_kw+bge-base_DR-C__kw-v3",
+      "c": 60,
+      "dependencies": [
+        "S5a_kw+bm25_DR-C__kw-v3",
+        "S5a_kw+bge-base_DR-C__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_MiniLM__w03": {
+      "kind": "weighted",
+      "pair": "S4_hyde_MiniLM",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+MiniLM_DR-C__hyde-v2",
+      "alpha_left": 0.3,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+MiniLM_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_MiniLM__rrf": {
+      "kind": "rrf",
+      "pair": "S4_hyde_MiniLM",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+MiniLM_DR-C__hyde-v2",
+      "c": 60,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+MiniLM_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_bge-small__w03": {
+      "kind": "weighted",
+      "pair": "S4_hyde_bge-small",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+bge-small_DR-C__hyde-v2",
+      "alpha_left": 0.3,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+bge-small_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_bge-small__rrf": {
+      "kind": "rrf",
+      "pair": "S4_hyde_bge-small",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+bge-small_DR-C__hyde-v2",
+      "c": 60,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+bge-small_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_msmarco-MiniLM__w05": {
+      "kind": "weighted",
+      "pair": "S4_hyde_msmarco-MiniLM",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+msmarco-MiniLM_DR-C__hyde-v2",
+      "alpha_left": 0.5,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+msmarco-MiniLM_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_msmarco-MiniLM__rrf": {
+      "kind": "rrf",
+      "pair": "S4_hyde_msmarco-MiniLM",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+msmarco-MiniLM_DR-C__hyde-v2",
+      "c": 60,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+msmarco-MiniLM_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_bge-base__w03": {
+      "kind": "weighted",
+      "pair": "S4_hyde_bge-base",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+bge-base_DR-C__hyde-v2",
+      "alpha_left": 0.3,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+bge-base_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S4_hyde_bge-base__rrf": {
+      "kind": "rrf",
+      "pair": "S4_hyde_bge-base",
+      "left": "S5b_hyde+bm25_DR-C__hyde-v2",
+      "right": "S5b_hyde+bge-base_DR-C__hyde-v2",
+      "c": 60,
+      "dependencies": [
+        "S5b_hyde+bm25_DR-C__hyde-v2",
+        "S5b_hyde+bge-base_DR-C__hyde-v2"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "H3_answer_S8__w07": {
+      "kind": "weighted",
+      "pair": "H3_answer_S8",
+      "left": "S5b_hyde+MiniLM_DR-C__hyde-v2",
+      "right": "S5a_kw+S8_q2q_bge-small__kw-v3",
+      "alpha_left": 0.7,
+      "dependencies": [
+        "S5b_hyde+MiniLM_DR-C__hyde-v2",
+        "S5a_kw+S8_q2q_bge-small__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "H3_answer_S8__rrf": {
+      "kind": "rrf",
+      "pair": "H3_answer_S8",
+      "left": "S5b_hyde+MiniLM_DR-C__hyde-v2",
+      "right": "S5a_kw+S8_q2q_bge-small__kw-v3",
+      "c": 60,
+      "dependencies": [
+        "S5b_hyde+MiniLM_DR-C__hyde-v2",
+        "S5a_kw+S8_q2q_bge-small__kw-v3"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::ms-marco-MiniLM-L6-v2::full::depth20::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+      },
+      "query_form": "full",
+      "depth": 20,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::ms-marco-MiniLM-L6-v2::full::depth50::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+      },
+      "query_form": "full",
+      "depth": 50,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::ms-marco-MiniLM-L6-v2::title::depth20::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+      },
+      "query_form": "title",
+      "depth": 20,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::ms-marco-MiniLM-L6-v2::title::depth50::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+      },
+      "query_form": "title",
+      "depth": 50,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::bge-reranker-base::full::depth20::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "BAAI/bge-reranker-base",
+        "revision": "2cfc18c9415c912f9d8155881c133215df768a70"
+      },
+      "query_form": "full",
+      "depth": 20,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::bge-reranker-base::full::depth50::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "BAAI/bge-reranker-base",
+        "revision": "2cfc18c9415c912f9d8155881c133215df768a70"
+      },
+      "query_form": "full",
+      "depth": 50,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::bge-reranker-base::title::depth20::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "BAAI/bge-reranker-base",
+        "revision": "2cfc18c9415c912f9d8155881c133215df768a70"
+      },
+      "query_form": "title",
+      "depth": 20,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::bge-reranker-base::title::depth50::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "BAAI/bge-reranker-base",
+        "revision": "2cfc18c9415c912f9d8155881c133215df768a70"
+      },
+      "query_form": "title",
+      "depth": 50,
+      "representation": "C",
+      "prompt_version": null,
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::ms-marco-MiniLM-L6-v2::summary::depth20::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+      },
+      "query_form": "summary",
+      "depth": 20,
+      "representation": "C",
+      "prompt_version": "summary-v1",
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::ms-marco-MiniLM-L6-v2::summary::depth50::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "cross-encoder/ms-marco-MiniLM-L6-v2",
+        "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+      },
+      "query_form": "summary",
+      "depth": 50,
+      "representation": "C",
+      "prompt_version": "summary-v1",
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::bge-reranker-base::summary::depth20::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "BAAI/bge-reranker-base",
+        "revision": "2cfc18c9415c912f9d8155881c133215df768a70"
+      },
+      "query_form": "summary",
+      "depth": 20,
+      "representation": "C",
+      "prompt_version": "summary-v1",
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S6::bge-reranker-base::summary::depth50::selected_first_stage": {
+      "kind": "rerank",
+      "model": {
+        "model_id": "BAAI/bge-reranker-base",
+        "revision": "2cfc18c9415c912f9d8155881c133215df768a70"
+      },
+      "query_form": "summary",
+      "depth": 50,
+      "representation": "C",
+      "prompt_version": "summary-v1",
+      "dependencies": [
+        "S4_hyde_bge-small__w03"
+      ],
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    },
+    "S0_random": {
+      "kind": "random",
+      "seed": 650,
+      "common_sha256": "b79bf4c71ae98ee6eb174ccabaf81156812fc7bf116cfb14f92f5c0ab11a535d"
+    }
+  }
+}
